@@ -66,6 +66,9 @@ pub struct Config {
     pub auditor_port: u16,
     pub prometheus_addr: String,
     pub prometheus_port: u16,
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_prometheus_ca")]
+    pub prometheus_ca: Option<reqwest::tls::Certificate>,
     #[serde(default = "default_record_prefix")]
     pub record_prefix: String,
     #[serde(default = "default_earliest_datetime")]
@@ -158,6 +161,20 @@ fn default_backlog_maxtries() -> u16 {
 }
 fn default_log_level() -> LevelFilter {
     LevelFilter::INFO
+}
+
+pub fn deserialize_prometheus_ca<'de, D>(
+    deserializer: D,
+) -> Result<Option<reqwest::Certificate>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    let path = PathBuf::from(s.clone());
+    let buf = fs::read(&path).expect(&format!("Cannot open certificate {}", s));
+    let cert =
+        reqwest::Certificate::from_pem(&buf).expect(&format!("Cannot parse certificate {}", s));
+    Ok(Some(cert))
 }
 
 pub fn deserialize_log_level<'de, D>(deserializer: D) -> Result<LevelFilter, D::Error>

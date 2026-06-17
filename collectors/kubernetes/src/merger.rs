@@ -60,9 +60,18 @@ fn is_connection(e: &prometheus_http_query::error::Error) -> bool {
     false
 }
 
-pub fn build_pclient(url: &str, timeout: Duration) -> anyhow::Result<PClient> {
-    let client = ClientBuilder::new().timeout(timeout).build()?;
-    Ok(PClient::from(client, url)?)
+pub fn build_pclient(
+    url: &str,
+    timeout: Duration,
+    ca_cert: Option<&reqwest::tls::Certificate>,
+) -> anyhow::Result<PClient> {
+    let mut builder = ClientBuilder::new().timeout(timeout);
+    if let Some(ca) = ca_cert {
+        //TODO: use `builder.tls_certs_merge(ca)` when reqwest gets updated
+        builder = builder.add_root_certificate(ca.clone());
+    }
+    let scheme = if ca_cert.is_some() { "https" } else { "http" };
+    Ok(PClient::from(builder.build()?, &format!("{}://{}", scheme, url))?)
 }
 
 /// Starts the merger task. The records received through `rx` are merged with the
@@ -310,7 +319,7 @@ async fn process_queue(
             res = merge(&database, &pclient) => if let Err(e) = res
                 .context("Failed merge operation")
             {
-                tracing::error!(%e);
+                tracing::error!("{:?}", e);
                 shutdown_tx.send(()).expect("Shutdown channel lost");
                 break
             },
@@ -325,7 +334,7 @@ async fn process_queue(
             res = send(&database, &aclient) => if let Err(e) = res
                 .context("Failed merge operation")
             {
-                tracing::error!(%e);
+                tracing::error!("{:?}", e);
                 shutdown_tx.send(()).expect("Shutdown channel lost");
                 break
             },

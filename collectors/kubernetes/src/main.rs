@@ -92,11 +92,12 @@ async fn main() -> anyhow::Result<()> {
     // Prometheus Client
     let pclient = merger::build_pclient(
         &format!(
-            "http://{}:{}",
+            "{}:{}",
             config.prometheus_addr.clone(),
             config.prometheus_port
         ),
         config.prometheus_timeout.to_std()?,
+        config.prometheus_ca.as_ref(),
     )?;
 
     // Database
